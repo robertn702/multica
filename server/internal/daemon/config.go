@@ -30,12 +30,12 @@ const (
 	DefaultAgentTimeout                   = 0
 	DefaultCodexSemanticInactivityTimeout = 10 * time.Minute
 	DefaultCodexHandshakeTimeout          = 30 * time.Second
-	// DefaultOpenCodeIdleWatchdog shortens the no-message budget for OpenCode
-	// runs while they are not executing a tool. OpenCode streams text and tool
-	// events incrementally, so a completely silent interval here covers both a
-	// missing first model token and a stalled response stream. The generic
-	// AgentIdleWatchdog remains the global enable/disable switch.
-	DefaultOpenCodeIdleWatchdog = 10 * time.Minute
+	// DefaultOpenCodeIdleWatchdog optionally narrows the no-message budget for
+	// OpenCode runs. Zero falls back to DefaultAgentIdleWatchdog: OpenCode emits
+	// tool_use only after a tool reaches a terminal state, so the daemon cannot
+	// reliably distinguish a long-running tool from an idle model response.
+	// The generic AgentIdleWatchdog remains the global enable/disable switch.
+	DefaultOpenCodeIdleWatchdog = 0
 	// DefaultAgentIdleWatchdog is the per-task safety net that force-stops a
 	// run when the backend has emitted no message for this long AND its
 	// message queue is empty. Backends like Claude Code can hang indefinitely
@@ -351,11 +351,11 @@ func LoadConfig(overrides Overrides) (Config, error) {
 	if err != nil {
 		return Config{}, err
 	}
-	// MULTICA_OPENCODE_IDLE_WATCHDOG narrows the no-message window for
-	// OpenCode's streamed model responses. Zero removes the provider-specific
-	// override and falls back to MULTICA_AGENT_IDLE_WATCHDOG; positive values
-	// cannot extend the global bound, and the global zero still disables the
-	// whole mechanism.
+	// MULTICA_OPENCODE_IDLE_WATCHDOG is an explicit positive narrowing override.
+	// Unset or zero falls back to MULTICA_AGENT_IDLE_WATCHDOG because OpenCode
+	// reports tool_use only after the tool has reached a terminal state. Positive
+	// values cannot extend the global bound, and the global zero still disables
+	// the whole mechanism.
 	openCodeIdleWatchdog, err := durationFromEnv("MULTICA_OPENCODE_IDLE_WATCHDOG", DefaultOpenCodeIdleWatchdog)
 	if err != nil {
 		return Config{}, err

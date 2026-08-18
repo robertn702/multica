@@ -247,7 +247,7 @@ Daemon behavior is configured via flags or environment variables:
 | Heartbeat interval | `--heartbeat-interval` | `MULTICA_DAEMON_HEARTBEAT_INTERVAL` | `15s` |
 | Agent timeout | `--agent-timeout` | `MULTICA_AGENT_TIMEOUT` | `0` (no cap; bounded by the watchdogs) |
 | Codex semantic inactivity timeout | `--codex-semantic-inactivity-timeout` | `MULTICA_CODEX_SEMANTIC_INACTIVITY_TIMEOUT` | `10m` |
-| OpenCode idle watchdog | — | `MULTICA_OPENCODE_IDLE_WATCHDOG` | `10m` (`0` falls back to the generic idle watchdog; cannot extend it) |
+| OpenCode idle watchdog | — | `MULTICA_OPENCODE_IDLE_WATCHDOG` | `0` (falls back to the generic 30m idle watchdog) |
 | Max concurrent tasks | `--max-concurrent-tasks` | `MULTICA_DAEMON_MAX_CONCURRENT_TASKS` | `20` |
 | Daemon ID | `--daemon-id` | `MULTICA_DAEMON_ID` | hostname |
 | Device name | `--device-name` | `MULTICA_DAEMON_DEVICE_NAME` | hostname |
@@ -263,6 +263,14 @@ Daemon behavior is configured via flags or environment variables:
 | GC repo maintenance | — | `MULTICA_GC_REPO_MAINTENANCE_ENABLED` | `true` (set `false`/`0` to disable heavy Git maintenance only) |
 | GC Hermes memory TTL (per-agent `memories/`) | — | `MULTICA_GC_HERMES_MEMORY_TTL` | `2160h` (90d; set `0` to disable) |
 | GC Hermes session TTL (per-conversation `state.db`) | — | `MULTICA_GC_HERMES_SESSION_TTL` | `336h` (14d; set `0` to disable) |
+
+OpenCode uses the generic 30-minute idle watchdog by default. Set
+`MULTICA_OPENCODE_IDLE_WATCHDOG` to a positive duration only to narrow that
+window; `0` (including the default) falls back to the generic watchdog, whose
+global disable and upper bound still apply. OpenCode emits `tool_use` only when
+a tool has reached a terminal state, so the daemon cannot mark long-running
+OpenCode tools or subagents as in flight; the separate two-hour in-flight-tool
+watchdog remains unchanged for backends that expose tool-start events.
 
 #### Workspace garbage collection
 

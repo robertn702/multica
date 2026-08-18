@@ -3515,6 +3515,67 @@ func TestExecuteAndDrain_IdleWatchdog_DoesNotFireDuringInFlightToolCall(t *testi
 	}
 }
 
+// terminalOnlyToolEventBackend models OpenCode's tool event stream: it stays
+// silent while the tool runs, then emits the tool_use/tool_result pair only
+// after the tool has reached a terminal state.
+type terminalOnlyToolEventBackend struct {
+	toolSilence time.Duration
+}
+
+func (b terminalOnlyToolEventBackend) Execute(ctx context.Context, _ string, _ agent.ExecOptions) (*agent.Session, error) {
+	msgCh := make(chan agent.Message, 2)
+	resCh := make(chan agent.Result, 1)
+
+	go func() {
+		select {
+		case <-time.After(b.toolSilence):
+		case <-ctx.Done():
+			resCh <- agent.Result{Status: "aborted", Error: ctx.Err().Error()}
+			close(msgCh)
+			close(resCh)
+			return
+		}
+		msgCh <- agent.Message{Type: agent.MessageToolUse, Tool: "Bash", CallID: "call-1"}
+		msgCh <- agent.Message{Type: agent.MessageToolResult, Tool: "Bash", CallID: "call-1", Output: "done"}
+		close(msgCh)
+		resCh <- agent.Result{Status: "completed", Output: "done"}
+		close(resCh)
+	}()
+
+	return &agent.Session{Messages: msgCh, Result: resCh}, nil
+}
+
+func TestExecuteAndDrain_OpenCodeTerminalOnlyToolEventUsesGenericIdleWatchdog(t *testing.T) {
+	t.Parallel()
+
+	d := newTestDaemon(t)
+	const legacyOpenCodeWindow = 60 * time.Millisecond
+	d.cfg.AgentIdleWatchdog = 400 * time.Millisecond
+	d.cfg.OpenCodeIdleWatchdog = DefaultOpenCodeIdleWatchdog
+
+	// The simulated tool runs longer than OpenCode's former 10-minute-specific
+	// window, scaled down for this test, but completes inside the generic window.
+	result, _, err := d.executeAndDrain(
+		context.Background(),
+		terminalOnlyToolEventBackend{toolSilence: 2 * legacyOpenCodeWindow},
+		"p",
+		agent.ExecOptions{IdleWatchdogTimeout: d.cfg.OpenCodeIdleWatchdog},
+		slog.Default(),
+		"t-opencode-terminal-tool",
+		"",
+		new(atomic.Int32),
+	)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if result.Status == "idle_watchdog" {
+		t.Fatalf("terminal-only OpenCode tool event must use the generic idle watchdog, got status=%q (err=%q)", result.Status, result.Error)
+	}
+	if result.Status != "completed" {
+		t.Fatalf("expected status=completed, got %q (err=%q)", result.Status, result.Error)
+	}
+}
+
 func TestExecuteAndDrain_IdleWatchdog_PerRunOverrideStillUsesToolWindow(t *testing.T) {
 	t.Parallel()
 
