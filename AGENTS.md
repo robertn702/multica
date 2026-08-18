@@ -8,6 +8,8 @@ This file provides guidance to AI agents when working with code in this reposito
 > Use `Makefile`, `package.json`, and `pnpm-workspace.yaml` as the
 > source of truth for the full command list.
 
+Immediately after checkout, before other work, run `bash .superset/setup.sh`. It installs dependencies, generates the isolated worktree env, ensures PostgreSQL, and runs migrations.
+
 ## Quick Reference
 
 ### Architecture
